@@ -1,0 +1,78 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    network_mode: host
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api1
+      - api2
+    ulimits:
+      nproc: 1000000
+      nofile:
+        soft: 1000000
+        hard: 1000000
+    deploy:
+       resources:
+         limits:
+           cpus: "0.15"
+           memory: "0.3GB"
+
+  api1:
+    build: .
+    container_name: api1
+    network_mode: host
+    environment:
+      - PORT=3000
+      - DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/rinha?connection_limit=500&pool_timeout=1
+    deploy:
+       resources:
+         limits:
+           cpus: "0.35"
+           memory: 600M
+
+  api2:
+    build: .
+    container_name: api2
+    network_mode: host
+    environment:
+      - PORT=3001
+      - DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/rinha?connection_limit=500&pool_timeout=1
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 600M
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: rinha
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    network_mode: host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    command: >
+      postgres
+        -c max_connections=500
+        -c shared_buffers=512MB
+        -c work_mem=64MB          
+        -c maintenance_work_mem=128MB
+        -c fsync=off
+        -c synchronous_commit=off
+        -c full_page_writes=off
+        -c autovacuum=off
+    deploy:
+        resources:
+          limits:
+            cpus: "0.5"
+            memory: 1700M
